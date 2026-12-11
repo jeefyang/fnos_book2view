@@ -1,0 +1,39 @@
+{
+  "name": "book2view-server",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "start": "node dist/index.js",
+    "test": "node scripts/build.mjs && vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^9.2.1",
+    "@fastify/static": "^8.2.0",
+    "@lingo-reader/mobi-parser": "^0.4.7",
+    "fastify": "^5.6.0",
+    "iconv-lite": "^0.7.0",
+    "mupdf": "^1.28.6",
+    "node-unrar-js": "^2.0.2",
+    "yauzl": "^3.2.0",
+    "yazl": "^3.3.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/yauzl": "^2.10.3",
+    "@types/yazl": "^2.4.6",
+    "esbuild": "^0.25.9",
+    "pdf-lib": "^1.17.1",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,7 @@
+* text=auto
+
+# fnOS runs these scripts on Linux; CRLF would break the shebang.
+cmd/** text eol=lf
+*.sh text eol=lf
+manifest text eol=lf
+config/** text eol=lf

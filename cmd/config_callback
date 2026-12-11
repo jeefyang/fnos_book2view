@@ -1,0 +1,10 @@
+#!/bin/bash
+# 配置变更后：只做目录修复，不自动重启（由用户从应用中心启动）。
+set -u
+mkdir -p "${TRIM_PKGVAR}/uploads" "${TRIM_PKGVAR}/tmp" 2>/dev/null || true
+
+library="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -n "${library}" ]; then
+  mkdir -p "${library}/outputs" 2>/dev/null || true
+fi
+exit 0

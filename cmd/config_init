@@ -1,0 +1,9 @@
+#!/bin/bash
+# 配置变更前：停止服务，避免端口/socket 状态残留。
+set -u
+MAIN="${TRIM_APPDEST%/target}/cmd/main"
+[ -f "${MAIN}" ] || MAIN="/var/apps/${TRIM_APPNAME:-book2view}/cmd/main"
+if [ -f "${MAIN}" ]; then
+  bash "${MAIN}" stop >/dev/null 2>&1 || true
+fi
+exit 0

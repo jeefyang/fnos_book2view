@@ -1,0 +1,129 @@
+#!/bin/bash
+# Book2View lifecycle entry: start | stop | status
+set -u
+
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+LOG_FILE="${TRIM_PKGVAR}/service.log"
+SOCKET="${TRIM_APPDEST}/app.sock"
+NODE_BIN="/var/apps/nodejs_v22/target/bin/node"
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+fail() {
+  log_msg "ERROR: $1"
+  printf '%s\n' "$1" > "${TRIM_TEMP_LOGFILE:-${TRIM_PKGVAR}/last-error.log}" 2>/dev/null || true
+  exit 1
+}
+
+check_process() {
+  pid="$1"
+  case "${pid}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  kill -0 "${pid}" 2>/dev/null
+}
+
+status() {
+  [ -f "${PID_FILE}" ] || return 1
+  pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+  if check_process "${pid}"; then
+    return 0
+  fi
+  rm -f "${PID_FILE}"
+  return 1
+}
+
+start_process() {
+  if status; then
+    return 0
+  fi
+
+  [ -x "${NODE_BIN}" ] || fail "未找到 Node.js 运行时（nodejs_v22），请重新安装应用。"
+
+  export PATH="/var/apps/nodejs_v22/target/bin:${PATH}"
+  export NODE_ENV=production
+  export BOOK2VIEW_DATA="${TRIM_PKGVAR}"
+  export BOOK2VIEW_SOCKET="${SOCKET}"
+  export BOOK2VIEW_UI="${TRIM_APPDEST}/ui"
+  export BOOK2VIEW_SERVER="${TRIM_APPDEST}/server/dist/index.js"
+  export BOOK2VIEW_WORKER="${TRIM_APPDEST}/server/dist/worker.js"
+
+  # 默认输出到应用共享目录；共享目录不可用时退回应用数据目录。
+  library="${TRIM_DATA_SHARE_PATHS%%:*}"
+  [ -n "${library}" ] || library="${TRIM_PKGVAR}/library"
+  export BOOK2VIEW_LIBRARY="${library}/outputs"
+  mkdir -p "${BOOK2VIEW_LIBRARY}" 2>/dev/null || true
+
+  mkdir -p "${TRIM_PKGVAR}/uploads" "${TRIM_PKGVAR}/tmp"
+  rm -f "${SOCKET}" 2>/dev/null || true
+
+  log_msg "Starting Book2View (node: ${NODE_BIN})"
+  nohup "${NODE_BIN}" "${BOOK2VIEW_SERVER}" >> "${LOG_FILE}" 2>&1 &
+  pid=$!
+  printf '%s\n' "${pid}" > "${PID_FILE}"
+
+  # 等待进程与 socket 就绪，最多 15 秒。
+  count=0
+  while [ ${count} -lt 15 ]; do
+    if ! check_process "${pid}"; then
+      rm -f "${PID_FILE}"
+      fail "服务启动失败，请查看应用数据目录中的 service.log。"
+    fi
+    if [ -S "${SOCKET}" ]; then
+      return 0
+    fi
+    sleep 1
+    count=$((count + 1))
+  done
+
+  if ! check_process "${pid}"; then
+    rm -f "${PID_FILE}"
+    fail "服务启动失败，请查看应用数据目录中的 service.log。"
+  fi
+  if [ ! -S "${SOCKET}" ]; then
+    fail "服务 socket 未在 15 秒内就绪，请查看应用数据目录中的 service.log。"
+  fi
+  return 0
+}
+
+stop_process() {
+  if status; then
+    pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+    log_msg "Stopping Book2View (pid ${pid})"
+    kill -TERM "${pid}" 2>/dev/null || true
+
+    count=0
+    while check_process "${pid}" && [ ${count} -lt 20 ]; do
+      sleep 1
+      count=$((count + 1))
+    done
+
+    if check_process "${pid}"; then
+      log_msg "SIGKILL pid ${pid}"
+      kill -KILL "${pid}" 2>/dev/null || true
+    fi
+  fi
+
+  rm -f "${PID_FILE}" "${SOCKET}" 2>/dev/null || true
+  return 0
+}
+
+case "${1:-}" in
+  start)
+    start_process
+    ;;
+  stop)
+    stop_process
+    ;;
+  status)
+    if status; then
+      exit 0
+    fi
+    exit 3
+    ;;
+  *)
+    exit 1
+    ;;
+esac

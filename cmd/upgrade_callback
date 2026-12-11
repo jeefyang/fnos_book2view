@@ -1,0 +1,10 @@
+#!/bin/bash
+# 升级后：保留任务历史与输出文件，只修整运行目录。
+set -u
+mkdir -p "${TRIM_PKGVAR}/uploads" "${TRIM_PKGVAR}/tmp" 2>/dev/null || true
+
+library="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -n "${library}" ]; then
+  mkdir -p "${library}/outputs" 2>/dev/null || true
+fi
+exit 0

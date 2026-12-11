@@ -1,0 +1,11 @@
+[
+  {
+    "stepTitle": "保留文件",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "卸载不会删除「应用文件 / book2view / outputs」中的转换结果。如需清理，请在卸载后到文件管理中手动删除。"
+      }
+    ]
+  }
+]

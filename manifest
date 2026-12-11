@@ -1,0 +1,17 @@
+appname               = book2view
+version               = 1.0.0
+display_name          = 书页工坊
+desc                  = 将 PDF、EPUB、MOBI、AZW3、FB2、CBZ、CBR、TXT 等书籍转换为逐页图片，可输出文件夹与压缩包，支持手机访问。
+platform              = all
+source                = thirdparty
+maintainer            = book2view
+distributor           = book2view
+desktop_uidir         = ui
+desktop_applaunchname = book2view.main
+os_min_version        = 1.2.0401
+install_dep_apps      = nodejs_v22
+checkport             = false
+ctl_stop              = true
+disable_authorization_path = false
+micro_app             = true
+changelog             = 1.0.0：首个版本，支持 PDF/EPUB/MOBI/AZW3/FB2/CBZ/CBR/TXT 转图片，输出文件夹与 ZIP。

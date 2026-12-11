@@ -1,0 +1,10 @@
+#!/bin/bash
+# 卸载前：停止服务。输出文件属于用户数据，默认保留。
+set -u
+MAIN="${TRIM_APPDEST%/target}/cmd/main"
+[ -f "${MAIN}" ] || MAIN="/var/apps/${TRIM_APPNAME:-book2view}/cmd/main"
+if [ -f "${MAIN}" ]; then
+  bash "${MAIN}" stop >/dev/null 2>&1 || true
+fi
+rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
+exit 0

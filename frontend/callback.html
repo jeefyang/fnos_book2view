@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f1e7" />
+    <title>正在返回 · 书页工坊</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #121a21; color: #efe8db; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+      main { min-height: 100%; display: grid; place-items: center; padding: 32px; box-sizing: border-box; }
+      .card { max-width: 360px; text-align: center; }
+      .mark { width: 64px; height: 64px; border-radius: 18px; margin: 0 auto 18px; background: #f6f1e7; display: grid; place-items: center; }
+      .mark img { width: 52px; height: 52px; border-radius: 13px; }
+      h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+      p { color: #aeb7c0; font-size: 14px; line-height: 1.7; margin: 0; }
+      .error { color: #f0a08a; }
+      a { color: #e9b48d; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="card">
+        <div class="mark"><img src="./images/icon_64.png" alt="" /></div>
+        <h1 id="title">正在返回书页工坊…</h1>
+        <p id="message">正在处理飞牛文件授权结果。</p>
+      </div>
+    </main>
+    <script type="module" src="/src/callback.ts"></script>
+  </body>
+</html>

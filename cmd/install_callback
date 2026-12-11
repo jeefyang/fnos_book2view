@@ -1,0 +1,11 @@
+#!/bin/bash
+# 安装完成：准备数据目录与默认输出目录，不覆盖已有数据。
+set -u
+
+mkdir -p "${TRIM_PKGVAR}/uploads" "${TRIM_PKGVAR}/tmp" 2>/dev/null || true
+
+library="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -n "${library}" ]; then
+  mkdir -p "${library}/outputs" 2>/dev/null || true
+fi
+exit 0

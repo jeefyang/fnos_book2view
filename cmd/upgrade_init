@@ -1,0 +1,9 @@
+#!/bin/bash
+# 升级前：停止旧进程，确保文件可替换。
+set -u
+MAIN="${TRIM_APPDEST%/target}/cmd/main"
+[ -f "${MAIN}" ] || MAIN="/var/apps/${TRIM_APPNAME:-book2view}/cmd/main"
+if [ -f "${MAIN}" ]; then
+  bash "${MAIN}" stop >/dev/null 2>&1 || true
+fi
+exit 0

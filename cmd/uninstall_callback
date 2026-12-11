@@ -1,0 +1,7 @@
+#!/bin/bash
+# 卸载完成：清理临时文件，保留应用输出共享目录。
+set -u
+if [ -n "${TRIM_PKGTMP:-}" ]; then
+  rm -rf "${TRIM_PKGTMP}/"* 2>/dev/null || true
+fi
+exit 0

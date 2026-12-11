@@ -1,0 +1,8 @@
+#!/bin/bash
+# 安装前检查 Node.js 运行时是否可用（由 install_dep_apps=nodejs_v22 提供）。
+set -u
+if [ ! -x /var/apps/nodejs_v22/target/bin/node ]; then
+  printf '%s\n' "缺少 Node.js 22 运行时，请在应用中心重新安装本应用。" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+  exit 1
+fi
+exit 0

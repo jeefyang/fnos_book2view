@@ -1,0 +1,25 @@
+{
+  "name": "fnos-book2view",
+  "version": "1.0.0",
+  "private": true,
+  "description": "飞牛 fnOS 书籍转图片应用（PDF / EPUB / MOBI / AZW3 / FB2 / CBZ / CBR / TXT）",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c cyan,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm run build:server && npm run build:web",
+    "build:server": "npm --prefix server run build",
+    "build:web": "npm --prefix frontend run build",
+    "test": "npm --prefix server test && npm --prefix frontend test",
+    "icons": "python scripts/make-icons.py",
+    "fpk": "node scripts/package-fpk.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
