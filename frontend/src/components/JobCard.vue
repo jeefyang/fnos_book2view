@@ -52,9 +52,19 @@ function onCardKey(event: KeyboardEvent): void {
 
 const meta = computed(() => {
   if (isDone.value && props.job.output) {
-    return `${props.job.output.pageCount} 页 · ${formatBytes(props.job.output.bytes)}${props.job.output.zipBytes ? ` · ZIP ${formatBytes(props.job.output.zipBytes)}` : ""}`;
+    const parts = [`${props.job.output.pageCount} 页`];
+    if (props.job.options.keepPages) parts.push(formatBytes(props.job.output.bytes));
+    if (props.job.output.zipBytes) parts.push(`ZIP ${formatBytes(props.job.output.zipBytes)}`);
+    return parts.join(" · ");
   }
   return `${props.job.input.format.toUpperCase()} · ${formatBytes(props.job.input.size)}`;
+});
+
+const outputPathLabel = computed(() => {
+  const output = props.job.output;
+  if (!output) return "";
+  if (!props.job.options.keepPages && output.zip) return output.semanticZip || output.zip;
+  return output.semanticDir || output.dir;
 });
 </script>
 
@@ -114,9 +124,10 @@ const meta = computed(() => {
       <div v-else-if="isDone && job.output" class="job-output">
         <span><Images :size="13" /> {{ job.output.width }}×{{ job.output.height }}</span>
         <span v-if="job.output.zip"><FileArchive :size="13" /> ZIP</span>
-        <span v-if="job.output.semanticDir" class="job-path" :title="job.output.semanticDir">
-          <FolderOpen :size="13" />
-          {{ shortSemanticPath(job.output.semanticDir) }}
+        <span v-if="outputPathLabel" class="job-path" :title="outputPathLabel">
+          <FileArchive v-if="!job.options.keepPages" :size="13" />
+          <FolderOpen v-else :size="13" />
+          {{ shortSemanticPath(outputPathLabel) }}
         </span>
       </div>
 

@@ -41,12 +41,13 @@ describe("path utilities", () => {
   });
 
   it("creates page names", () => {
-    expect(pageFileName(0, "jpeg")).toBe("page-00001.jpg");
-    expect(pageFileName(41, "png")).toBe("page-00042.png");
+    expect(pageFileName(0, "jpeg")).toBe("page-00000001.jpg");
+    expect(pageFileName(41, "png")).toBe("page-00000042.png");
+    expect(pageFileName(9, "webp")).toBe("page-00000010.webp");
   });
 
   it("creates stable output names", () => {
-    const name = outputBaseName("A Book.pdf", "1234abcd-0000-0000-0000-000000000000");
-    expect(name).toBe("A Book_1234abcd");
+    expect(outputBaseName("A Book.pdf")).toBe("A Book");
+    expect(outputBaseName("...")).toBe("book");
   });
 });

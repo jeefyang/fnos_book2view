@@ -4,7 +4,7 @@ import { TrimApp } from "@trimjs/web-app";
 const ACCEPT = [".pdf", ".epub", ".mobi", ".azw", ".azw3", ".fb2", ".cbz", ".cbr", ".txt"];
 const SIDEBAR = ["myFiles", "otherShare", "external", "favorites"] as const;
 
-export type PickerKind = "input" | "output";
+export type PickerKind = "input" | "output" | "scan";
 
 export interface PickedPaths {
   paths: string[];
@@ -160,6 +160,21 @@ export async function pickOutputDir(): Promise<PickedPaths | AuthRedirect> {
   });
   if (!result) throw new Error("未取得飞牛授权结果");
   if (result.code !== 0) throw new Error(result.msg || "飞牛目录选择失败");
+  return { paths: Array.isArray(result.data) ? result.data : [] };
+}
+
+export async function pickFolderPath(): Promise<PickedPaths | AuthRedirect> {
+  if (!sdk.value) throw new Error("飞牛文件夹选择器不可用");
+  if (sdk.value.isStandaloneWeb) return pickWithRedirect("scan");
+  const result = await sdk.value.pickUserFile({
+    directory: true,
+    multiple: false,
+    sidebarGroup: [...SIDEBAR],
+    title: "选择书籍文件夹",
+    okText: "扫描此文件夹",
+  });
+  if (!result) throw new Error("未取得飞牛授权结果");
+  if (result.code !== 0) throw new Error(result.msg || "飞牛文件夹选择失败");
   return { paths: Array.isArray(result.data) ? result.data : [] };
 }
 

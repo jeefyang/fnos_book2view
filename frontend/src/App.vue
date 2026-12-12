@@ -214,6 +214,19 @@ function onCreated(job: Job): void {
   }, 60);
 }
 
+function onCreatedBatch(created: Job[]): void {
+  for (const job of created) upsertJob(job);
+  if (!isWide.value) {
+    tab.value = "jobs";
+    saveTab("jobs");
+  }
+  if (created[0]) {
+    window.setTimeout(() => {
+      selectedId.value = created[0]!.id;
+    }, 60);
+  }
+}
+
 async function onCancel(job: Job): Promise<void> {
   try {
     const updated = await cancelJob(job.id);
@@ -339,7 +352,7 @@ onBeforeUnmount(() => {
           <h1>把书，摊成<br /><em>一张张图。</em></h1>
           <p class="hero-desc">
             PDF、EPUB、MOBI、AZW3、FB2、CBZ、CBR、TXT 都能转成逐页图片，
-            输出文件夹与 ZIP，手机、平板、电脑都能用。
+            输出图片文件夹或 ZIP，手机、平板、电脑都能用。
           </p>
           <div class="format-chips" aria-label="支持的格式">
             <span>PDF</span><span>EPUB</span><span>MOBI</span><span>AZW3</span>
@@ -415,6 +428,7 @@ onBeforeUnmount(() => {
             :standalone="standalone"
             :auth-result="authResult"
             @created="onCreated"
+            @created-batch="onCreatedBatch"
           />
         </section>
 
@@ -434,13 +448,13 @@ onBeforeUnmount(() => {
       <section v-if="config" class="info-grid">
         <article class="info-card">
           <Download :size="20" />
-          <h3>文件夹 + 压缩包</h3>
-          <p>每页按顺序命名，默认同时保留图片文件夹和 ZIP，方便相册、阅读器或归档。</p>
+          <h3>文件夹或压缩包</h3>
+          <p>每页按顺序命名，图片文件夹与 ZIP 二选一，适合相册、阅读器或归档。</p>
         </article>
         <article class="info-card">
           <FolderOpen :size="20" />
           <h3>结果留在飞牛</h3>
-          <p>默认写入「应用文件 / book2view / outputs」，也可以授权输出到你的存储空间目录。</p>
+          <p>默认写入原书所在目录，也可选择应用库或授权到你的存储空间目录。</p>
         </article>
         <article class="info-card">
           <BookOpen :size="20" />
@@ -451,7 +465,7 @@ onBeforeUnmount(() => {
     </main>
 
     <footer class="footer">
-      <span>书页工坊 v{{ config?.version || "1.0.0" }}</span>
+      <span>书页工坊 v{{ config?.version || "1.1.0" }}</span>
       <span class="dot">·</span>
       <span>转换在本机完成，文件不会离开你的飞牛</span>
       <span class="dot">·</span>

@@ -137,6 +137,39 @@ export async function inspectPath(
   });
 }
 
+export interface ScannedBook {
+  name: string;
+  path: string;
+  size: number;
+  format: string;
+  semanticPath: string;
+}
+
+export async function scanFolder(path: string): Promise<{
+  dir: string;
+  semanticDir: string;
+  total: number;
+  truncated: boolean;
+  books: ScannedBook[];
+}> {
+  return request("api/paths/scan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+}
+
+export async function createJobsBatch(
+  paths: string[],
+  options: Partial<JobOptions> & { password?: string },
+): Promise<{ jobs: Job[]; errors: { path: string; code: string; message: string }[] }> {
+  return request("api/jobs/batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ inputs: paths.map((path) => ({ path })), options }),
+  });
+}
+
 export function uploadFile(
   file: File,
   onProgress: (percent: number) => void,

@@ -68,13 +68,22 @@ const formatLabel = computed(
 
 const outputLabel = computed(() => {
   if (!props.job.output) return "";
+  if (!props.job.options.keepPages && props.job.output.zip) {
+    return props.job.output.semanticZip || props.job.output.zip;
+  }
   return props.job.output.semanticDir || props.job.output.dir;
 });
 
+const copyTarget = computed(() => {
+  if (!props.job.output) return "";
+  if (!props.job.options.keepPages && props.job.output.zip) return props.job.output.zip;
+  return props.job.output.dir;
+});
+
 async function copyPath(): Promise<void> {
-  if (!props.job.output?.dir) return;
+  if (!copyTarget.value) return;
   try {
-    await navigator.clipboard.writeText(props.job.output.dir);
+    await navigator.clipboard.writeText(copyTarget.value);
     copied.value = true;
     toast.success("路径已复制");
     window.setTimeout(() => (copied.value = false), 1800);
@@ -133,7 +142,10 @@ async function copyPath(): Promise<void> {
             </div>
             <div class="meta-item">
               <span>输出宽度</span>
-              <strong>{{ job.options.width }}px · {{ job.options.imageFormat.toUpperCase() }}</strong>
+              <strong>
+                {{ job.options.width === 0 ? "原始尺寸" : `${job.options.width}px` }} ·
+                {{ job.options.imageFormat.toUpperCase() }}
+              </strong>
             </div>
             <div class="meta-item">
               <span>页码范围</span>
@@ -148,8 +160,9 @@ async function copyPath(): Promise<void> {
                 在文件管理中打开
               </button>
             </div>
-            <button class="path-box" type="button" :title="job.output.dir" @click="copyPath">
-              <FolderOpen :size="16" />
+            <button class="path-box" type="button" :title="outputLabel" @click="copyPath">
+              <FolderOpen v-if="job.options.keepPages" :size="16" />
+              <FileArchive v-else :size="16" />
               <span>{{ outputLabel }}</span>
               <Check v-if="copied" :size="15" class="path-check" />
               <Copy v-else :size="15" />
@@ -157,7 +170,7 @@ async function copyPath(): Promise<void> {
             <div class="output-stats">
               <span><Images :size="14" /> {{ job.output.pageCount }} 页</span>
               <span>{{ job.output.width }}×{{ job.output.height }}</span>
-              <span>{{ formatBytes(job.output.bytes) }}</span>
+              <span v-if="job.options.keepPages">{{ formatBytes(job.output.bytes) }}</span>
               <span v-if="job.output.zipBytes">
                 <FileArchive :size="14" /> ZIP {{ formatBytes(job.output.zipBytes) }}
               </span>

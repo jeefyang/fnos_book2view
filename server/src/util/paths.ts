@@ -103,8 +103,8 @@ export function timestampSlug(date = new Date()): string {
   return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
 }
 
-export function outputBaseName(name: string, id: string): string {
-  return `${safeStem(name)}_${shortId(id)}`;
+export function outputBaseName(name: string): string {
+  return safeStem(name, "book");
 }
 
 export function assertFormat(value: string): BookFormat {
@@ -125,7 +125,7 @@ export function assertFormat(value: string): BookFormat {
   return value as BookFormat;
 }
 
-export function pageFileName(index: number, imageFormat: "jpeg" | "png"): string {
-  const ext = imageFormat === "png" ? "png" : "jpg";
-  return `page-${String(index + 1).padStart(5, "0")}.${ext}`;
+export function pageFileName(index: number, imageFormat: "jpeg" | "png" | "webp"): string {
+  const ext = imageFormat === "png" ? "png" : imageFormat === "webp" ? "webp" : "jpg";
+  return `page-${String(index + 1).padStart(8, "0")}.${ext}`;
 }

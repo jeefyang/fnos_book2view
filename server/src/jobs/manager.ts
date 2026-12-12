@@ -40,9 +40,9 @@ const DEFAULTS: JobOptions = {
   quality: 90,
   grayscale: false,
   pageRange: "",
-  output: "library",
+  output: "source",
   keepPages: true,
-  zip: true,
+  zip: false,
 };
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -52,8 +52,14 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
 }
 
 export function normalizeOptions(input: Partial<JobOptions> & { password?: string } = {}): NormalizedOptions {
-  const imageFormat = input.imageFormat === "png" ? "png" : "jpeg";
-  const output = input.output === "custom" ? "custom" : "library";
+  const imageFormat =
+    input.imageFormat === "png" ? "png" : input.imageFormat === "webp" ? "webp" : "jpeg";
+  const output =
+    input.output === "custom"
+      ? "custom"
+      : input.output === "source"
+        ? "source"
+        : "library";
   const pageRange = typeof input.pageRange === "string" ? input.pageRange.trim() : "";
   if (pageRange.length > 200) throw new JobError("INVALID_OPTIONS", "页码范围过长");
   const password = typeof input.password === "string" ? input.password : "";
@@ -62,13 +68,17 @@ export function normalizeOptions(input: Partial<JobOptions> & { password?: strin
     throw new JobError("INVALID_OPTIONS", "请选择自定义输出目录");
   }
   const keepPages = input.keepPages !== false;
-  const zip = input.zip !== false;
-  if (!keepPages && !zip) {
-    throw new JobError("INVALID_OPTIONS", "请至少选择保留图片文件夹或生成压缩包");
+  const zip = input.zip === true;
+  if (keepPages === zip) {
+    throw new JobError("INVALID_OPTIONS", "请选择输出图片文件夹或 ZIP 压缩包（二选一）");
   }
+  const width =
+    input.width != null && Number(input.width) === 0
+      ? 0
+      : clampInt(input.width, DEFAULTS.width, config.minWidth, config.maxWidth);
   return {
     imageFormat,
-    width: clampInt(input.width, DEFAULTS.width, config.minWidth, config.maxWidth),
+    width,
     quality: clampInt(input.quality, DEFAULTS.quality, 50, 100),
     grayscale: input.grayscale === true,
     pageRange,
@@ -125,25 +135,21 @@ async function removePaths(paths: string[]): Promise<void> {
 async function findAvailableOutput(
   baseDir: string,
   displayName: string,
-  jobId: string,
+  keepPages: boolean,
 ): Promise<{ dir: string; zip: string }> {
-  const stem = outputBaseName(displayName, jobId);
-  let dir = path.join(baseDir, stem);
-  let zip = `${dir}.zip`;
-  for (let i = 2; i < 50; i += 1) {
+  const stem = outputBaseName(displayName);
+  for (let i = 1; i < 1000; i += 1) {
+    const name = i === 1 ? stem : `${stem}-${i}`;
+    const dir = path.join(baseDir, name);
+    const zip = `${dir}.zip`;
+    const target = keepPages ? dir : zip;
     const exists = await fs
-      .stat(dir)
+      .stat(target)
       .then(() => true)
       .catch(() => false);
-    const zipExists = await fs
-      .stat(zip)
-      .then(() => true)
-      .catch(() => false);
-    if (!exists && !zipExists) return { dir, zip };
-    dir = path.join(baseDir, `${stem}-${i}`);
-    zip = `${dir}.zip`;
+    if (!exists) return { dir: keepPages ? dir : baseDir, zip };
   }
-  throw new JobError("OUTPUT_CONFLICT", "输出目录重名，请稍后重试", 409);
+  throw new JobError("OUTPUT_CONFLICT", "输出名称重复过多，请修改书名后重试", 409);
 }
 
 export class JobManager extends EventEmitter {
@@ -270,13 +276,24 @@ export class JobManager extends EventEmitter {
       const dir = await this.guard.authorizeOutputDir(user.uid, options.outputPath!);
       baseDir = dir.dir;
       libraryOutput = false;
+    } else if (options.output === "source" && source === "fnos") {
+      try {
+        const dir = await this.guard.authorizeOutputDir(user.uid, path.dirname(sourcePath));
+        baseDir = dir.dir;
+        libraryOutput = false;
+      } catch {
+        // The book may live in a read-only folder; fall back to the app share.
+        baseDir = config.libraryDir;
+        libraryOutput = true;
+        await fs.mkdir(baseDir, { recursive: true, mode: 0o700 });
+      }
     } else {
       baseDir = config.libraryDir;
       libraryOutput = true;
       await fs.mkdir(baseDir, { recursive: true, mode: 0o700 });
     }
 
-    const { dir, zip } = await findAvailableOutput(baseDir, displayName, id);
+    const { dir, zip } = await findAvailableOutput(baseDir, displayName, options.keepPages);
 
     const now = new Date().toISOString();
     const record: JobRecord = {
@@ -496,35 +513,77 @@ export class JobManager extends EventEmitter {
   }
 
   private async prepareOutput(record: JobRecord): Promise<void> {
-    const dir = record.output!.dir;
-    const zip = record.output!.zip!;
-    const base = path.dirname(dir);
-    if (path.dirname(zip) !== base) {
-      throw new AccessError("OUTPUT_CHANGED", "输出路径发生变化，请重新选择目录", 409);
-    }
+    const keepPages = record.options.keepPages;
+    let dir = record.output!.dir;
+    let zip = record.output!.zip!;
+    let base = keepPages ? path.dirname(dir) : dir;
 
     if (record.options.output === "custom") {
       const authorized = await this.guard.authorizeOutputDir(record.uid, base);
       if (path.resolve(authorized.dir) !== path.resolve(base)) {
         throw new AccessError("OUTPUT_CHANGED", "输出目录发生变化，请重新选择", 409);
       }
-    } else {
+    } else if (record.libraryOutput) {
       await fs.mkdir(config.libraryDir, { recursive: true, mode: 0o700 });
       const real = await fs.realpath(base).catch(() => null);
       if (!real || path.resolve(real) !== path.resolve(await fs.realpath(config.libraryDir).catch(() => ""))) {
         throw new AccessError("OUTPUT_CHANGED", "默认输出目录发生变化，请稍后重试", 409);
       }
+    } else {
+      const authorized = await this.guard.authorizeOutputDir(record.uid, base);
+      if (path.resolve(authorized.dir) !== path.resolve(base)) {
+        throw new AccessError("OUTPUT_CHANGED", "原书目录发生变化，请重新选择", 409);
+      }
     }
 
-    try {
-      await fs.mkdir(dir, { mode: 0o700 });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-        throw new JobError("OUTPUT_CONFLICT", "输出目录已存在，请重试", 409);
-      }
-      throw err;
+    const name = keepPages ? path.basename(dir) : path.basename(zip, ".zip");
+    const exists = await fs
+      .stat(keepPages ? dir : zip)
+      .then(() => true)
+      .catch(() => false);
+    if (exists) {
+      const next = await findAvailableOutput(base, name, keepPages);
+      dir = next.dir;
+      zip = next.zip;
+      base = keepPages ? path.dirname(dir) : dir;
+      record.output = { ...record.output!, dir, zip };
     }
-    record.createdPaths = [dir, zip];
+
+    if (keepPages) {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await fs.mkdir(dir, { mode: 0o700 });
+          break;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 999) {
+            throw new JobError("OUTPUT_CONFLICT", "输出目录已存在，请重试", 409);
+          }
+          const next = await findAvailableOutput(base, path.basename(dir), true);
+          dir = next.dir;
+          zip = next.zip;
+          record.output = { ...record.output!, dir, zip };
+        }
+      }
+      record.createdPaths = [dir];
+    } else {
+      // Reserve the archive name before the worker starts; two batch jobs can
+      // otherwise pick the same free name and race on the final rename.
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const handle = await fs.open(zip, "wx", 0o600);
+          await handle.close();
+          break;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 999) {
+            throw new JobError("OUTPUT_CONFLICT", "输出文件已存在，请重试", 409);
+          }
+          const next = await findAvailableOutput(base, path.basename(zip, ".zip"), false);
+          zip = next.zip;
+          record.output = { ...record.output!, dir: next.dir, zip };
+        }
+      }
+      record.createdPaths = [zip];
+    }
   }
 
   private async startWorker(record: JobRecord): Promise<void> {
@@ -559,7 +618,9 @@ export class JobManager extends EventEmitter {
       sourceName: record.input.name,
       format: record.input.format,
       workDir,
-      outputDir: record.output!.dir,
+      outputDir: record.options.keepPages
+        ? record.output!.dir
+        : path.join(workDir, "pages"),
       zipPath: record.output!.zip!,
       options: { ...record.options, password },
       maxPages: config.maxPages,
@@ -676,15 +737,20 @@ export class JobManager extends EventEmitter {
     if (!record || record.status === "done" || record.status === "error" || record.status === "canceled") {
       return;
     }
-    const semantic = await this.guard.semanticPaths([record.output!.dir], record.language);
+    const zip = result.zipBytes != null ? record.output!.zip : undefined;
+    const semantic = await this.guard.semanticPaths(
+      [record.output!.dir, ...(zip ? [zip] : [])],
+      record.language,
+    );
     const updated = await this.store.patch(id, {
       status: "done",
       stage: "done",
       progress: { percent: 100, current: result.pageCount, total: result.pageCount, stage: "done", message: "转换完成" },
       output: {
         dir: record.output!.dir,
-        zip: result.zipBytes != null ? record.output!.zip : undefined,
+        zip,
         semanticDir: semantic.get(record.output!.dir),
+        semanticZip: zip ? semantic.get(zip) : undefined,
         pageCount: result.pageCount,
         width: result.width,
         height: result.height,

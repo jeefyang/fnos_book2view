@@ -10,6 +10,7 @@ import { decodeTextFile } from "./text-decode.js";
 import { buildEpub, splitTextIntoChapters } from "./epub.js";
 import { convertAzw3ToEpub } from "./azw3.js";
 import { convertCbrToCbz } from "./cbr.js";
+import { encodeWebp } from "./webp.js";
 
 export class ConversionError extends Error {
   constructor(
@@ -133,7 +134,7 @@ async function writeZip(
   zipPath: string,
   pages: string[],
   meta: Record<string, unknown>,
-  imageFormat: "jpeg" | "png",
+  imageFormat: JobOptions["imageFormat"],
   isCanceled: () => boolean,
 ): Promise<number> {
   await fs.access(path.dirname(zipPath));
@@ -194,8 +195,11 @@ export async function convertBook(
   await fs.mkdir(req.workDir, { recursive: true });
   await fs.mkdir(req.outputDir, { recursive: true });
 
-  if (!options.zip && !options.keepPages) {
-    throw new ConversionError("INVALID_OPTIONS", "必须保留图片文件夹或生成压缩包");
+  if (options.zip === options.keepPages) {
+    throw new ConversionError(
+      "INVALID_OPTIONS",
+      "请选择输出图片文件夹或 ZIP 压缩包（二选一）",
+    );
   }
 
   await onProgress({
@@ -254,7 +258,7 @@ export async function convertBook(
     }
 
     const selected = parsePageRange(options.pageRange, totalPages);
-    const width = Math.round(options.width);
+    const requestedWidth = Math.round(options.width);
     let outWidth = 0;
     let outHeight = 0;
     const ext = options.imageFormat;
@@ -280,12 +284,13 @@ export async function convertBook(
         if (!(pageWidth > 0) || !(pageHeight > 0)) {
           throw new ConversionError("INVALID_PAGE", `第 ${pageIndex + 1} 页尺寸无效`);
         }
-        const scale = width / pageWidth;
+        const scale = requestedWidth > 0 ? requestedWidth / pageWidth : 1;
+        const pixelWidth = requestedWidth > 0 ? requestedWidth : Math.max(1, Math.round(pageWidth));
         const outputHeight = Math.round(pageHeight * scale);
         if (
           !Number.isFinite(outputHeight) ||
           outputHeight < 1 ||
-          outputHeight > MAX_OUTPUT_PIXELS / width
+          outputHeight > MAX_OUTPUT_PIXELS / pixelWidth
         ) {
           throw new ConversionError(
             "PAGE_TOO_LARGE",
@@ -302,7 +307,12 @@ export async function convertBook(
           -bounds[1] * scale,
         ];
         pix = page.toPixmap(matrix, colorSpace, false, true);
-        const bytes = ext === "png" ? pix.asPNG() : pix.asJPEG(options.quality);
+        const bytes =
+          ext === "webp"
+            ? await encodeWebp(pix, options.quality)
+            : ext === "png"
+              ? pix.asPNG()
+              : pix.asJPEG(options.quality);
         if (rendered === 0) {
           outWidth = pix.getWidth();
           outHeight = pix.getHeight();
@@ -335,7 +345,7 @@ export async function convertBook(
 
     const meta = {
       app: "book2view",
-      version: "1.0.0",
+      version: "1.1.0",
       sourceName: req.sourceName,
       format: req.format,
       createdAt: new Date().toISOString(),
@@ -343,7 +353,7 @@ export async function convertBook(
       width: outWidth,
       height: outHeight,
       imageFormat: options.imageFormat,
-      quality: options.imageFormat === "jpeg" ? options.quality : undefined,
+      quality: options.imageFormat === "png" ? undefined : options.quality,
       grayscale: options.grayscale,
       pageRange: options.pageRange || undefined,
       sourcePageCount: totalPages,

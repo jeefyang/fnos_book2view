@@ -30,7 +30,7 @@ const BASE_OPTIONS: JobOptions = {
   pageRange: "",
   output: "library",
   keepPages: true,
-  zip: true,
+  zip: false,
 };
 
 async function run(
@@ -90,21 +90,18 @@ async function zipEntries(file: string): Promise<string[]> {
 }
 
 describe("conversion engine", () => {
-  it("converts a PDF, writes a zip and metadata", async () => {
+  it("converts a PDF and writes metadata", async () => {
     const { dir, request, result } = await run("sample.pdf", "pdf");
     expect(result.pageCount).toBe(3);
     expect(result.width).toBe(700);
     expect(result.height).toBeGreaterThan(900);
-    expect(result.zipBytes).toBeGreaterThan(0);
+    expect(result.zipBytes).toBeUndefined();
     const files = await fs.readdir(request.outputDir);
     expect(files.filter((name) => name.endsWith(".jpg"))).toHaveLength(3);
     expect(files).toContain("book2view.json");
     const meta = JSON.parse(await fs.readFile(path.join(request.outputDir, "book2view.json"), "utf8"));
     expect(meta.pageCount).toBe(3);
     expect(meta.format).toBe("pdf");
-    const entries = await zipEntries(request.zipPath);
-    expect(entries).toContain("page-00001.jpg");
-    expect(entries).toContain("book2view.json");
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -152,8 +149,8 @@ describe("conversion engine", () => {
     });
     expect(result.pageCount).toBe(1);
     const files = await fs.readdir(request.outputDir);
-    expect(files).toContain("page-00001.png");
-    const png = await fs.readFile(path.join(request.outputDir, "page-00001.png"));
+    expect(files).toContain("page-00000001.png");
+    const png = await fs.readFile(path.join(request.outputDir, "page-00000001.png"));
     expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     await fs.rm(dir, { recursive: true, force: true });
   });
@@ -165,12 +162,34 @@ describe("conversion engine", () => {
   });
 
   it("can produce only a zip", async () => {
-    const { dir, request, result } = await run("sample.pdf", "pdf", { keepPages: false });
+    const { dir, request, result } = await run("sample.pdf", "pdf", {
+      keepPages: false,
+      zip: true,
+    });
     expect(result.bytes).toBe(0);
     expect(result.zipBytes).toBeGreaterThan(0);
     await expect(fs.stat(request.outputDir)).rejects.toBeTruthy();
     const entries = await zipEntries(request.zipPath);
-    expect(entries).toContain("page-00003.jpg");
+    expect(entries).toContain("page-00000003.jpg");
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("can keep the source page size", async () => {
+    const { dir, result } = await run("sample.pdf", "pdf", { width: 0 });
+    expect(result.width).toBeGreaterThan(0);
+    expect(result.width).not.toBe(700);
+    expect(result.height).toBeGreaterThan(result.width);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("encodes WebP images", async () => {
+    const { dir, request, result } = await run("sample.pdf", "pdf", { imageFormat: "webp" });
+    expect(result.pageCount).toBe(3);
+    const files = (await fs.readdir(request.outputDir)).filter((name) => name.endsWith(".webp"));
+    expect(files).toHaveLength(3);
+    const webp = await fs.readFile(path.join(request.outputDir, files[0]!));
+    expect(webp.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    expect(webp.subarray(8, 12).toString("ascii")).toBe("WEBP");
     await fs.rm(dir, { recursive: true, force: true });
   });
 

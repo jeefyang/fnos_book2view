@@ -97,7 +97,7 @@ describe("HTTP API", () => {
     expect(unsupported.statusCode).toBe(400);
   });
 
-  it("creates a job from a path, serves pages, zip and deletes it", async () => {
+  it("creates a job from a path, serves pages and deletes it", async () => {
     const created = await app.inject({
       method: "POST",
       url: "/api/jobs",
@@ -114,17 +114,13 @@ describe("HTTP API", () => {
     const finished = await waitForJob(job.id);
     expect(finished.status, JSON.stringify(finished.error)).toBe("done");
     expect(finished.output?.pageCount).toBe(3);
-    expect(finished.output?.zipBytes).toBeGreaterThan(0);
+    expect(finished.output?.zipBytes).toBeUndefined();
+    expect(finished.output?.zip).toBeUndefined();
 
     const page = await app.inject({ method: "GET", url: `/api/jobs/${job.id}/pages/1` });
     expect(page.statusCode).toBe(200);
     expect(page.headers["content-type"]).toBe("image/jpeg");
     expect(page.rawPayload.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
-
-    const zip = await app.inject({ method: "GET", url: `/api/jobs/${job.id}/download` });
-    expect(zip.statusCode).toBe(200);
-    expect(zip.headers["content-type"]).toBe("application/zip");
-    expect(zip.rawPayload.subarray(0, 2).toString("latin1")).toBe("PK");
 
     const forbidden = await app.inject({
       method: "GET",
@@ -147,21 +143,82 @@ describe("HTTP API", () => {
     });
     expect(removed.statusCode).toBe(204);
     await expect(fs.stat(finished.output!.dir!)).rejects.toBeTruthy();
-    await expect(fs.stat(finished.output!.zip!)).rejects.toBeTruthy();
   });
 
-  it("rejects invalid job options synchronously", async () => {
-    const response = await app.inject({
+  it("creates a zip-only job", async () => {
+    const created = await app.inject({
       method: "POST",
       url: "/api/jobs",
       headers: auth,
       payload: {
         input: { path: fixture("sample.pdf") },
-        options: { zip: false, keepPages: false },
+        options: { width: 600, keepPages: false, zip: true },
       },
     });
-    expect(response.statusCode).toBe(400);
-    expect((response.json() as { error: { code: string } }).error.code).toBe("INVALID_OPTIONS");
+    expect(created.statusCode, created.body).toBe(201);
+    const job = (created.json() as { job: Job }).job;
+    const finished = await waitForJob(job.id);
+    expect(finished.status, JSON.stringify(finished.error)).toBe("done");
+    expect(finished.output?.zipBytes).toBeGreaterThan(0);
+    expect(finished.output?.zip).toBeTruthy();
+
+    const page = await app.inject({ method: "GET", url: `/api/jobs/${job.id}/pages/1` });
+    expect(page.statusCode).toBe(404);
+
+    const zip = await app.inject({ method: "GET", url: `/api/jobs/${job.id}/download` });
+    expect(zip.statusCode).toBe(200);
+    expect(zip.headers["content-type"]).toBe("application/zip");
+    expect(zip.rawPayload.subarray(0, 2).toString("latin1")).toBe("PK");
+
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/jobs/${job.id}`,
+      headers: auth,
+    });
+    expect(removed.statusCode).toBe(204);
+    await expect(fs.stat(finished.output!.zip!)).rejects.toBeTruthy();
+  });
+
+  it("converts to WebP and serves it with the right type", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/jobs",
+      headers: auth,
+      payload: {
+        input: { path: fixture("sample.pdf") },
+        options: { width: 400, imageFormat: "webp", pageRange: "1" },
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const job = (created.json() as { job: Job }).job;
+    const finished = await waitForJob(job.id);
+    expect(finished.status, JSON.stringify(finished.error)).toBe("done");
+    expect(finished.output?.pageCount).toBe(1);
+
+    const page = await app.inject({ method: "GET", url: `/api/jobs/${job.id}/pages/1` });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers["content-type"]).toBe("image/webp");
+    expect(page.rawPayload.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    await app.inject({ method: "DELETE", url: `/api/jobs/${job.id}`, headers: auth });
+  });
+
+  it("rejects invalid job options synchronously", async () => {
+    for (const options of [
+      { zip: false, keepPages: false },
+      { zip: true, keepPages: true },
+    ]) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/jobs",
+        headers: auth,
+        payload: {
+          input: { path: fixture("sample.pdf") },
+          options,
+        },
+      });
+      expect(response.statusCode).toBe(400);
+      expect((response.json() as { error: { code: string } }).error.code).toBe("INVALID_OPTIONS");
+    }
   });
 
   it("returns 400 rather than 500 for malformed request bodies", async () => {

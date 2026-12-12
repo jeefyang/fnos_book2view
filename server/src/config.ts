@@ -36,7 +36,7 @@ const useSocket = Boolean(socketPath) && socketSupported;
 export const config = {
   appName: "book2view",
   displayName: "书页工坊",
-  version: "1.0.0",
+  version: "1.1.0",
   basePath: "/app/book2view",
   uiDir,
   dataDir,
@@ -67,7 +67,7 @@ export const config = {
   uploadTtlMs: 24 * 60 * 60 * 1000,
   historyLimit: envInt("BOOK2VIEW_HISTORY", 200, 10, 1000),
   logLevel: process.env.BOOK2VIEW_LOG_LEVEL || "info",
-  userAgent: process.env.BOOK2VIEW_UA || "book2view/1.0.0",
+  userAgent: process.env.BOOK2VIEW_UA || "book2view/1.1.0",
   maxTextChars: 4_000_000,
 } as const;
 
@@ -82,4 +82,4 @@ export function ensureDirs(): void {
   }
 }
 
-export const widthPresets = [1080, 1240, 1654, 2480] as const;
+export const widthPresets = [0, 1080, 1240, 1654, 2480] as const;

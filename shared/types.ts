@@ -26,7 +26,7 @@ export const FORMAT_LABELS: Record<BookFormat, string> = {
   txt: "TXT",
 };
 
-export type ImageFormat = "jpeg" | "png";
+export type ImageFormat = "jpeg" | "png" | "webp";
 
 export type JobStatus = "queued" | "running" | "done" | "error" | "canceled";
 
@@ -41,18 +41,19 @@ export type JobStage =
 
 export interface JobOptions {
   imageFormat: ImageFormat;
-  /** Output width in pixels (height follows the page aspect ratio). */
+  /** Output width in pixels; 0 keeps the source page size. */
   width: number;
-  /** JPEG quality, 50-100. Ignored for PNG. */
+  /** JPEG/WebP quality, 50-100. Ignored for PNG. */
   quality: number;
   grayscale: boolean;
   /** 1-based range such as "1-20,30,40-". Empty means all pages. */
   pageRange: string;
-  output: "library" | "custom";
+  /** source: alongside the input book; library: app share; custom: picked folder. */
+  output: "source" | "library" | "custom";
   outputPath?: string;
-  /** Keep the folder of page images (needed for in-app preview). */
+  /** Keep the folder of page images. Exactly one of keepPages/zip is true. */
   keepPages: boolean;
-  /** Also create a ZIP archive. */
+  /** Create a ZIP archive. Exactly one of keepPages/zip is true. */
   zip: boolean;
 }
 
@@ -82,6 +83,8 @@ export interface JobOutputInfo {
   zip?: string;
   /** User-facing path supplied by the fnOS path conversion API. */
   semanticDir?: string;
+  /** User-facing path of the ZIP archive, when created. */
+  semanticZip?: string;
   pageCount: number;
   width: number;
   height: number;

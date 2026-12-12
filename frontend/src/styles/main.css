@@ -692,6 +692,148 @@ img {
   color: var(--muted);
 }
 
+/* ---------- Folder scan / batch ---------- */
+
+.scan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.scan-row small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.batch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.batch-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.batch-dir {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.5;
+}
+
+.batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.batch-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.batch-item:hover {
+  background: var(--surface-2);
+}
+
+.batch-item input,
+.batch-all input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.batch-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.batch-item-text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-item-text small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.batch-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.batch-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.batch-count {
+  margin-right: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.export-mode {
+  width: 100%;
+}
+
+.export-mode button {
+  flex: 1;
+}
+
+.output-tabs-three button {
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
 /* ---------- Options ---------- */
 
 .option-section {
@@ -2447,6 +2589,24 @@ img {
 
   .inline-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .batch-foot {
+    align-items: stretch;
+  }
+
+  .batch-foot .btn {
+    width: 100%;
+  }
+
+  .batch-count {
+    margin-right: 0;
+  }
+
+  .output-tabs-three button {
+    gap: 3px;
+    padding: 0 3px;
+    font-size: 11.5px;
   }
 
   .start-dock {

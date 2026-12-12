@@ -191,7 +191,7 @@ export async function buildCbz(
   await writeZip(outputPath, async (zip) => {
     for (const [index, image] of images.entries()) {
       const ext = path.extname(image.name).toLowerCase() || ".jpg";
-      zip.addFile(image.file, `page-${String(index + 1).padStart(4, "0")}${ext}`);
+      zip.addFile(image.file, `page-${String(index + 1).padStart(8, "0")}${ext}`);
     }
   });
 }

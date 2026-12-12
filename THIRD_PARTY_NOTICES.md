@@ -14,6 +14,8 @@
 | [@fastify/multipart](https://github.com/fastify/fastify-multipart) | — | MIT | 上传 |
 | [Zod](https://zod.dev/) | — | MIT | 请求校验 |
 | [yauzl](https://github.com/thejoshwolfe/yauzl) / [yazl](https://github.com/thejoshwolfe/yazl) | — | MIT | CBZ 读取与 ZIP 生成 |
+| [@jsquash/webp](https://github.com/jamsinclair/jSquash) | 1.5.0 | Apache-2.0（内含 libwebp，BSD-3-Clause） | WebP 编码 |
+| [wasm-feature-detect](https://github.com/GoogleChromeLabs/wasm-feature-detect) | 1.10.1 | Apache-2.0 | 选择 WebP WASM 的 SIMD 版本 |
 | [iconv-lite](https://github.com/ashtuchkin/iconv-lite) | — | MIT | TXT 编码识别与转换 |
 
 MuPDF 采用 AGPL-3.0-or-later。分发本应用的二进制包时，必须同时提供对应源代码（本仓库），并遵守 AGPL 的其余条款。若需在闭源商业产品中使用 MuPDF，请向 [Artifex Software](https://artifex.com/licensing/) 获取商业许可。

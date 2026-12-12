@@ -6,19 +6,21 @@ import {
   ChevronDown,
   FileArchive,
   FileText,
+  Files,
   FolderOpen,
   HardDrive,
   Image as ImageIcon,
   LoaderCircle,
   LockKeyhole,
+  ScanLine,
   Smartphone,
   Sparkles,
   UploadCloud,
   X,
 } from "lucide-vue-next";
 import type { BookFormat, Job, JobOptions, PublicConfig } from "@shared/types";
-import { createJob, inspectPath, uploadFile } from "../lib/api";
-import { pickBookPath, pickOutputDir, type AuthResult } from "../lib/trim";
+import { createJob, createJobsBatch, inspectPath, scanFolder, uploadFile, type ScannedBook } from "../lib/api";
+import { pickBookPath, pickFolderPath, pickOutputDir, type AuthResult } from "../lib/trim";
 import { loadOptions, saveOptions } from "../lib/storage";
 import { useToast } from "../lib/toast";
 import { formatBytes } from "../lib/format";
@@ -30,7 +32,7 @@ const props = defineProps<{
   authResult: AuthResult | null;
 }>();
 
-const emit = defineEmits<{ created: [Job] }>();
+const emit = defineEmits<{ created: [Job]; "created-batch": [Job[]] }>();
 const toast = useToast();
 
 interface SelectedBook {
@@ -53,6 +55,12 @@ const uploadPercent = ref(0);
 const dragActive = ref(false);
 const error = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
+const scanning = ref(false);
+const batchBooks = ref<ScannedBook[]>([]);
+const batchDir = ref("");
+const batchTruncated = ref(false);
+const batchSelected = ref<string[]>([]);
+const batchBusy = ref(false);
 let uploadController: AbortController | null = null;
 
 const ACCEPT = ".pdf,.epub,.mobi,.azw,.azw3,.fb2,.cbz,.cbr,.txt";
@@ -61,6 +69,7 @@ const EXTENSIONS = new Set(["pdf", "epub", "mobi", "azw", "azw3", "fb2", "cbz", 
 const widthOptions = computed(() =>
   props.config.widthPresets.map((width) => {
     const meta: Record<number, { title: string; desc: string }> = {
+      0: { title: "原始", desc: "按源尺寸" },
       1080: { title: "手机", desc: "省空间" },
       1240: { title: "标准", desc: "推荐" },
       1654: { title: "高清", desc: "更清晰" },
@@ -77,9 +86,19 @@ const widthOptions = computed(() =>
 const canStart = computed(() => {
   if (!selected.value || busy.value || uploading.value) return false;
   if (options.output === "custom" && !outputInfo.value) return false;
-  if (!options.zip && !options.keepPages) return false;
   return true;
 });
+
+const allBatchSelected = computed(
+  () => batchBooks.value.length > 0 && batchSelected.value.length === batchBooks.value.length,
+);
+const canBatch = computed(
+  () =>
+    batchSelected.value.length > 0 &&
+    !busy.value &&
+    !batchBusy.value &&
+    (options.output !== "custom" || Boolean(outputInfo.value)),
+);
 
 const maxUploadLabel = computed(() => formatBytes(props.config.limits.maxUploadBytes));
 
@@ -94,10 +113,7 @@ watch(
 watch(
   () => options.output,
   (value) => {
-    if (value === "library") {
-      outputInfo.value = null;
-      options.outputPath = undefined;
-    }
+    if (value !== "custom") options.outputPath = undefined;
   },
 );
 
@@ -107,6 +123,7 @@ watch(
     if (!result) return;
     if (result.status === "success" && result.paths[0]) {
       if (result.kind === "input") void applyFnosPath(result.paths[0]);
+      else if (result.kind === "scan") void applyScanPath(result.paths[0]);
       else void applyOutputPath(result.paths[0]);
       return;
     }
@@ -228,7 +245,7 @@ async function applyFnosPath(path: string): Promise<void> {
 async function chooseOutput(): Promise<void> {
   error.value = "";
   if (!props.sdkAvailable) {
-    error.value = "当前环境没有飞牛文件夹选择器，请使用「应用库」输出。";
+    error.value = "当前环境没有飞牛文件夹选择器，请使用「原书目录」或「应用库」输出。";
     return;
   }
   try {
@@ -245,6 +262,7 @@ async function chooseOutput(): Promise<void> {
 }
 
 async function applyOutputPath(path: string): Promise<void> {
+  const previous = options.output;
   busy.value = true;
   error.value = "";
   try {
@@ -254,12 +272,111 @@ async function applyOutputPath(path: string): Promise<void> {
     options.outputPath = path;
     toast.success("输出目录已授权");
   } catch (err) {
-    options.output = "library";
+    options.output = previous === "custom" ? "source" : previous;
     outputInfo.value = null;
     options.outputPath = undefined;
     error.value = err instanceof Error ? err.message : "无法使用这个目录";
   } finally {
     busy.value = false;
+  }
+}
+
+async function scanFnosFolder(): Promise<void> {
+  error.value = "";
+  if (!props.sdkAvailable) {
+    error.value = "当前环境没有飞牛文件夹选择器，无法扫描文件夹。";
+    return;
+  }
+  try {
+    const result = await pickFolderPath();
+    if ("redirecting" in result) return;
+    if (!result.paths[0]) {
+      error.value = "没有选择文件夹";
+      return;
+    }
+    await applyScanPath(result.paths[0]);
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "飞牛文件夹选择失败";
+  }
+}
+
+async function applyScanPath(path: string): Promise<void> {
+  scanning.value = true;
+  error.value = "";
+  batchBooks.value = [];
+  batchSelected.value = [];
+  batchDir.value = "";
+  batchTruncated.value = false;
+  try {
+    const result = await scanFolder(path);
+    batchDir.value = result.semanticDir || result.dir || path;
+    batchBooks.value = result.books;
+    batchTruncated.value = result.truncated;
+    batchSelected.value = result.books.map((book) => book.path);
+    if (!result.books.length) error.value = "这个文件夹的第一层没有找到可识别的书籍文件。";
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "扫描文件夹失败";
+  } finally {
+    scanning.value = false;
+  }
+}
+
+function toggleBatch(path: string): void {
+  const index = batchSelected.value.indexOf(path);
+  if (index >= 0) batchSelected.value.splice(index, 1);
+  else batchSelected.value.push(path);
+}
+
+function toggleAllBatch(): void {
+  batchSelected.value = allBatchSelected.value ? [] : batchBooks.value.map((book) => book.path);
+}
+
+function closeBatch(): void {
+  batchBooks.value = [];
+  batchSelected.value = [];
+  batchDir.value = "";
+  batchTruncated.value = false;
+}
+
+function jobOptions(): Partial<JobOptions> & { password?: string } {
+  return {
+    ...options,
+    outputPath: options.output === "custom" ? outputInfo.value?.path : undefined,
+    password: password.value || undefined,
+  };
+}
+
+async function startBatch(): Promise<void> {
+  if (!canBatch.value) return;
+  error.value = "";
+  batchBusy.value = true;
+  try {
+    const result = await createJobsBatch(batchSelected.value, jobOptions());
+    if (result.jobs.length) {
+      emit("created-batch", result.jobs);
+      toast.success(`已创建 ${result.jobs.length} 个转换任务`);
+    }
+    if (result.errors.length) {
+      const first = result.errors[0];
+      error.value = `有 ${result.errors.length} 个文件未能创建任务：${first.message}`;
+      const attempted = new Set(batchSelected.value);
+      const failed = new Set(result.errors.map((item) => item.path));
+      batchBooks.value = batchBooks.value.filter(
+        (book) => !attempted.has(book.path) || failed.has(book.path),
+      );
+      batchSelected.value = batchBooks.value
+        .filter((book) => failed.has(book.path))
+        .map((book) => book.path);
+    } else {
+      const attempted = new Set(batchSelected.value);
+      batchBooks.value = batchBooks.value.filter((book) => !attempted.has(book.path));
+      batchSelected.value = batchBooks.value.map((book) => book.path);
+      if (!batchBooks.value.length) closeBatch();
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "批量创建任务失败";
+  } finally {
+    batchBusy.value = false;
   }
 }
 
@@ -295,11 +412,7 @@ async function start(): Promise<void> {
       input: selected.value.source === "upload"
         ? { uploadId: selected.value.uploadId }
         : { path: selected.value.path },
-      options: {
-        ...options,
-        outputPath: options.output === "custom" ? outputInfo.value?.path : undefined,
-        password: password.value || undefined,
-      },
+      options: jobOptions(),
     });
     emit("created", job);
     clearSelection();
@@ -393,6 +506,52 @@ function formatLabel(format: BookFormat): string {
         </button>
       </div>
 
+      <div class="scan-row">
+        <button class="btn btn-ghost small-btn" type="button" :disabled="!sdkAvailable || scanning || batchBusy" @click="scanFnosFolder">
+          <LoaderCircle v-if="scanning" :size="16" class="spinning" />
+          <ScanLine v-else :size="16" />
+          {{ scanning ? "正在扫描…" : "扫描文件夹批量转换" }}
+        </button>
+        <small>{{ sdkAvailable ? "自动识别文件夹第一层的书籍文件" : "浏览器模式不支持文件夹扫描" }}</small>
+      </div>
+
+      <section v-if="scanning || batchBooks.length" class="batch-panel" aria-label="批量转换">
+        <header class="batch-head">
+          <span class="batch-title"><Files :size="16" /> 文件夹批量转换</span>
+          <button class="icon-btn small" type="button" title="关闭批量列表" aria-label="关闭批量列表" @click="closeBatch">
+            <X :size="15" />
+          </button>
+        </header>
+        <p v-if="scanning" class="batch-dir">正在读取文件夹…</p>
+        <p v-else class="batch-dir" :title="batchDir">{{ batchDir }}</p>
+        <p v-if="batchTruncated" class="batch-note">书籍较多，仅列出前 300 本，请分批转换。</p>
+        <div v-if="batchBooks.length" class="batch-list">
+          <label v-for="book in batchBooks" :key="book.path" class="batch-item" :title="book.path">
+            <input
+              type="checkbox"
+              :checked="batchSelected.includes(book.path)"
+              @change="toggleBatch(book.path)"
+            />
+            <span class="batch-item-text">
+              <strong>{{ book.name }}</strong>
+              <small>{{ book.format.toUpperCase() }} · {{ formatBytes(book.size) }}</small>
+            </span>
+          </label>
+        </div>
+        <footer v-if="batchBooks.length" class="batch-foot">
+          <label class="batch-all">
+            <input type="checkbox" :checked="allBatchSelected" @change="toggleAllBatch" />
+            全选
+          </label>
+          <span class="batch-count">已选 {{ batchSelected.length }} / {{ batchBooks.length }} 本</span>
+          <button class="btn btn-primary small-btn" type="button" :disabled="!canBatch" @click="startBatch">
+            <LoaderCircle v-if="batchBusy" :size="15" class="spinning" />
+            <Files v-else :size="15" />
+            {{ batchBusy ? "正在创建…" : `批量转换 ${batchSelected.length} 本` }}
+          </button>
+        </footer>
+      </section>
+
       <p v-if="error" class="inline-error">
         <AlertCircle :size="15" />
         {{ error }}
@@ -415,7 +574,9 @@ function formatLabel(format: BookFormat): string {
             @click="options.width = preset.width"
           >
             <span class="preset-title">{{ preset.title }}</span>
-            <span class="preset-meta">{{ preset.width }}px · {{ preset.desc }}</span>
+            <span class="preset-meta">
+              {{ preset.width === 0 ? "不缩放 · 按源尺寸" : `${preset.width}px · ${preset.desc}` }}
+            </span>
           </button>
         </div>
 
@@ -435,10 +596,18 @@ function formatLabel(format: BookFormat): string {
                 :aria-pressed="options.imageFormat === 'png'"
                 @click="options.imageFormat = 'png'"
               >PNG</button>
+              <button
+                type="button"
+                :class="{ active: options.imageFormat === 'webp' }"
+                :aria-pressed="options.imageFormat === 'webp'"
+                @click="options.imageFormat = 'webp'"
+              >WebP</button>
             </div>
           </div>
-          <label v-if="options.imageFormat === 'jpeg'" class="field slider-field">
-            <span class="field-label">JPEG 质量 <b>{{ options.quality }}</b></span>
+          <label v-if="options.imageFormat !== 'png'" class="field slider-field">
+            <span class="field-label">
+              {{ options.imageFormat === 'webp' ? 'WebP' : 'JPEG' }} 质量 <b>{{ options.quality }}</b>
+            </span>
             <input v-model.number="options.quality" type="range" min="60" max="100" step="2" />
           </label>
           <label class="switch-field">
@@ -455,9 +624,17 @@ function formatLabel(format: BookFormat): string {
       <section class="option-section">
         <div class="option-head">
           <h3><HardDrive :size="16" /> 输出位置</h3>
-          <span class="option-note">结果会同时出现在飞牛文件管理</span>
+          <span class="option-note">默认放在原书所在目录</span>
         </div>
-        <div class="segmented output-tabs">
+        <div class="segmented output-tabs output-tabs-three">
+          <button
+            type="button"
+            :class="{ active: options.output === 'source' }"
+            :aria-pressed="options.output === 'source'"
+            @click="options.output = 'source'"
+          >
+            <BookOpen :size="15" /> 原书目录
+          </button>
           <button
             type="button"
             :class="{ active: options.output === 'library' }"
@@ -476,7 +653,14 @@ function formatLabel(format: BookFormat): string {
           </button>
         </div>
 
-        <div v-if="options.output === 'library'" class="output-hint">
+        <div v-if="options.output === 'source'" class="output-hint">
+          <span class="output-icon"><BookOpen :size="18" /></span>
+          <div>
+            <strong>与书籍文件放在同一目录</strong>
+            <small>目录不可写时自动改用应用库</small>
+          </div>
+        </div>
+        <div v-else-if="options.output === 'library'" class="output-hint">
           <span class="output-icon"><FileArchive :size="18" /></span>
           <div>
             <strong>应用文件 / book2view / outputs</strong>
@@ -499,7 +683,7 @@ function formatLabel(format: BookFormat): string {
       <details class="advanced">
         <summary>
           <span><ChevronDown :size="16" /> 更多选项</span>
-          <small>页码范围、压缩包、密码</small>
+          <small>页码范围、导出形式、密码</small>
         </summary>
         <div class="advanced-body">
           <label class="field">
@@ -525,29 +709,30 @@ function formatLabel(format: BookFormat): string {
             />
           </label>
 
-          <div class="switch-list">
-            <label class="switch-field">
-              <span>
-                <span class="field-label">生成 ZIP 压缩包</span>
-                <small>与图片文件夹放在同一位置</small>
-              </span>
-              <input v-model="options.zip" type="checkbox" class="switch-input" />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
-            <label class="switch-field">
-              <span>
-                <span class="field-label">保留图片文件夹</span>
-                <small>关闭后仅保留 ZIP，应用内无法预览</small>
-              </span>
-              <input v-model="options.keepPages" type="checkbox" class="switch-input" />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
+          <div class="field">
+            <span class="field-label">导出形式</span>
+            <div class="segmented compact export-mode" role="group" aria-label="导出形式">
+              <button
+                type="button"
+                :class="{ active: options.keepPages }"
+                :aria-pressed="options.keepPages"
+                @click="options.keepPages = true; options.zip = false"
+              >
+                <FolderOpen :size="14" /> 图片文件夹
+              </button>
+              <button
+                type="button"
+                :class="{ active: options.zip }"
+                :aria-pressed="options.zip"
+                @click="options.zip = true; options.keepPages = false"
+              >
+                <FileArchive :size="14" /> ZIP 压缩包
+              </button>
+            </div>
+            <small class="field-help">
+              {{ options.keepPages ? "每页一张图片，可直接在应用内预览" : "打包为单个 ZIP，不保留图片文件夹" }}
+            </small>
           </div>
-
-          <p v-if="!options.zip && !options.keepPages" class="inline-error">
-            <AlertCircle :size="15" />
-            至少保留图片文件夹或生成 ZIP 中的一项。
-          </p>
         </div>
       </details>
 

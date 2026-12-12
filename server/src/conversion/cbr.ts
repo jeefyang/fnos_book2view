@@ -124,7 +124,7 @@ export async function convertCbrToCbz(
 
   const renamed = images.map((file, index) => {
     const ext = path.extname(file).toLowerCase() || ".jpg";
-    return { file, name: `page-${String(index + 1).padStart(5, "0")}${ext}` };
+    return { file, name: `page-${String(index + 1).padStart(8, "0")}${ext}` };
   });
 
   await buildCbz(renamed, outputPath);

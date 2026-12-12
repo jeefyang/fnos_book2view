@@ -10,7 +10,7 @@ import { JobStore } from "../jobs/store.js";
 import { FnosOpenApi } from "../fnos/openapi.js";
 import { PathGuard, AccessError } from "../security/paths.js";
 import { getUser, requestLanguage, assertCsrf, AuthError } from "./identity.js";
-import { detectBook } from "../conversion/detect.js";
+import { detectBook, isBookFileName } from "../conversion/detect.js";
 import { pageFileName } from "../util/paths.js";
 import {
   BOOK_FORMATS,
@@ -29,12 +29,12 @@ const CreateJobSchema = z
     name: z.string().max(120).optional(),
     options: z
       .object({
-        imageFormat: z.enum(["jpeg", "png"]).optional(),
-        width: z.number().int().min(480).max(4000).optional(),
+        imageFormat: z.enum(["jpeg", "png", "webp"]).optional(),
+        width: z.number().int().min(0).max(4000).optional(),
         quality: z.number().int().min(50).max(100).optional(),
         grayscale: z.boolean().optional(),
         pageRange: z.string().max(200).optional(),
-        output: z.enum(["library", "custom"]).optional(),
+        output: z.enum(["source", "library", "custom"]).optional(),
         outputPath: z.string().max(4096).optional(),
         keepPages: z.boolean().optional(),
         zip: z.boolean().optional(),
@@ -49,6 +49,18 @@ const InspectSchema = z
   .object({
     path: z.string().min(1).max(4096),
     kind: z.enum(["input", "output"]),
+  })
+  .strict();
+
+const ScanSchema = z.object({ path: z.string().min(1).max(4096) }).strict();
+
+const BatchCreateSchema = z
+  .object({
+    inputs: z
+      .array(z.object({ path: z.string().min(1).max(4096) }).strict())
+      .min(1)
+      .max(300),
+    options: CreateJobSchema.shape.options,
   })
   .strict();
 
@@ -153,9 +165,9 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
         quality: 90,
         grayscale: false,
         pageRange: "",
-        output: "library",
+        output: "source",
         keepPages: true,
-        zip: true,
+        zip: false,
       },
       limits: {
         maxUploadBytes: config.maxUploadBytes,
@@ -199,6 +211,83 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
     return { job: await manager.cancel(request.params.id, user.uid) };
   });
 
+  app.post("/api/jobs/batch", async (request, reply) => {
+    const user = getUser(request);
+    assertCsrf(request);
+    if (!rateLimit(`batch:${user.uid}`, 5)) {
+      return reply.code(429).send(errorPayload("RATE_LIMITED", "批量任务提交过于频繁，请稍后再试"));
+    }
+    const parsed = BatchCreateSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send(errorPayload("INVALID_REQUEST", parsed.error.issues[0]?.message || "请求参数无效"));
+    }
+    const language = requestLanguage(request);
+    const jobs = [];
+    const errors: { path: string; code: string; message: string }[] = [];
+    for (const input of parsed.data.inputs) {
+      try {
+        jobs.push(
+          await manager.create(user, { input: { path: input.path }, options: parsed.data.options }, language),
+        );
+      } catch (err) {
+        const code = err instanceof JobError || err instanceof AccessError ? err.code : "CREATE_FAILED";
+        const message =
+          err instanceof JobError || err instanceof AccessError
+            ? err.message
+            : "创建任务失败，请稍后重试";
+        errors.push({ path: input.path, code, message });
+      }
+    }
+    return reply.code(201).send({ jobs, errors });
+  });
+
+  app.post("/api/paths/scan", async (request, reply) => {
+    const user = getUser(request);
+    assertCsrf(request);
+    if (!rateLimit(`scan:${user.uid}`, 10)) {
+      return reply.code(429).send(errorPayload("RATE_LIMITED", "扫描过于频繁，请稍后再试"));
+    }
+    const parsed = ScanSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send(errorPayload("INVALID_REQUEST", "文件夹路径无效"));
+    }
+    const dir = await guard.authorizeInputDir(user.uid, parsed.data.path);
+    const entries = await fsp.readdir(dir.dir, { withFileTypes: true }).catch(() => []);
+    const candidates = entries
+      .filter((entry) => entry.isFile() && isBookFileName(entry.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    const truncated = candidates.length > 300;
+    const selected = candidates.slice(0, 300);
+    const books: { name: string; path: string; size: number; format: string }[] = [];
+    for (const entry of selected) {
+      const full = path.join(dir.dir, entry.name);
+      try {
+        const stat = await fsp.stat(full);
+        if (!stat.isFile() || stat.size <= 0) continue;
+        const detected = await detectBook(full, entry.name);
+        books.push({ name: entry.name, path: full, size: stat.size, format: detected.format });
+      } catch {
+        // Skip files that are unreadable or not actually books.
+      }
+    }
+    const semantic = await guard.semanticPaths(
+      [dir.dir, ...books.map((book) => book.path)],
+      requestLanguage(request),
+    );
+    return {
+      dir: dir.dir,
+      semanticDir: semantic.get(dir.dir) || dir.dir,
+      total: candidates.length,
+      truncated,
+      books: books.map((book) => ({
+        ...book,
+        semanticPath: semantic.get(book.path) || book.path,
+      })),
+    };
+  });
+
   app.delete<{ Params: { id: string } }>("/api/jobs/:id", async (request, reply) => {
     const user = getUser(request);
     assertCsrf(request);
@@ -238,10 +327,10 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
         return reply.code(404).send(errorPayload("PAGE_NOT_FOUND", "页面不存在"));
       }
       const page = Number(rawPage);
-      if (!job.output || page > job.output.pageCount) {
+      if (!job.options.keepPages || !job.output || page > job.output.pageCount) {
         return reply.code(404).send(errorPayload("PAGE_NOT_FOUND", "页面不存在"));
       }
-      const ext = job.options.imageFormat === "png" ? "png" : "jpg";
+      const ext = job.options.imageFormat === "png" ? "png" : job.options.imageFormat === "webp" ? "webp" : "jpg";
       if (!job.output.dir) return reply.code(404).send(errorPayload("PAGE_NOT_FOUND", "页面不存在"));
       const file = path.join(job.output.dir, pageFileName(page - 1, job.options.imageFormat));
       let stat;
@@ -251,7 +340,10 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
         return reply.code(404).send(errorPayload("PAGE_NOT_FOUND", "页面文件已被移动或删除"));
       }
       reply
-        .header("Content-Type", ext === "png" ? "image/png" : "image/jpeg")
+        .header(
+          "Content-Type",
+          ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg",
+        )
         .header("Content-Length", String(stat.size))
         .header("Cache-Control", "private, max-age=3600");
       return reply.send(fs.createReadStream(file));

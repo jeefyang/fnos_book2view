@@ -10,9 +10,9 @@ export const DEFAULT_OPTIONS: JobOptions = {
   quality: 90,
   grayscale: false,
   pageRange: "",
-  output: "library",
+  output: "source",
   keepPages: true,
-  zip: true,
+  zip: false,
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -35,11 +35,23 @@ function write(key: string, value: unknown): void {
 
 export function loadOptions(): JobOptions {
   const saved = read<Partial<JobOptions>>(OPTIONS_KEY, {});
+  let keepPages = saved.keepPages !== false;
+  let zip = saved.zip === true;
+  if (keepPages === zip) {
+    keepPages = true;
+    zip = false;
+  }
+  const output =
+    saved.output === "custom" || saved.output === "library" || saved.output === "source"
+      ? saved.output
+      : "source";
   return {
     ...DEFAULT_OPTIONS,
     ...saved,
-    output: saved.output === "custom" ? "custom" : "library",
+    output,
     outputPath: undefined,
+    keepPages,
+    zip,
   };
 }
 

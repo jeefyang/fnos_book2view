@@ -110,6 +110,62 @@ export class PathGuard {
     return { path: real, stat };
   }
 
+  async authorizeInputDir(uid: number, rawPath: string): Promise<AuthorizedOutput> {
+    let normalized: string;
+    try {
+      normalized = normalizeUserPath(rawPath);
+    } catch (err) {
+      if (err instanceof PathError) {
+        throw new AccessError("INVALID_PATH", err.message, 400);
+      }
+      throw err;
+    }
+    assertUserPathRoot(normalized);
+    if (isSubPath(config.dataDir, normalized) && !config.dev) {
+      throw new AccessError("PATH_NOT_ALLOWED", "不能扫描应用内部目录");
+    }
+
+    let real: string;
+    let stat: Stats;
+    try {
+      real = await fs.realpath(normalized);
+      stat = await fs.stat(real);
+    } catch {
+      throw new AccessError("DIR_NOT_FOUND", "文件夹不存在或无法访问", 404);
+    }
+    if (!stat.isDirectory()) throw new AccessError("NOT_A_DIRECTORY", "请选择文件夹", 400);
+    assertUserPathRoot(real);
+
+    const [acl] = await this.acl(uid, [real]);
+    if (!acl?.readable) {
+      throw new AccessError("DIR_FORBIDDEN", "当前用户没有读取该文件夹的权限");
+    }
+    try {
+      await fs.access(real, fs.constants.R_OK);
+    } catch {
+      throw new AccessError("DIR_NOT_READABLE", "应用没有读取该文件夹的权限，请在文件选择器中授权");
+    }
+    if (this.fnos.isAvailable()) {
+      const folders = await this.fnos.getUserAccessibleFolders(uid).catch(() => [] as string[]);
+      const allowed = await Promise.all(
+        folders.map(async (folder) => {
+          try {
+            return isSubPath(await fs.realpath(folder), real);
+          } catch {
+            return false;
+          }
+        }),
+      );
+      if (!allowed.some(Boolean)) {
+        throw new AccessError(
+          "DIR_NOT_AUTHORIZED",
+          "该目录尚未授权给应用，请重新通过文件选择器选择",
+        );
+      }
+    }
+    return { dir: real };
+  }
+
   async authorizeOutputDir(uid: number, rawPath: string): Promise<AuthorizedOutput> {
     let normalized: string;
     try {

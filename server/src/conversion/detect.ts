@@ -15,6 +15,10 @@ const FORMAT_EXTENSIONS: Record<string, BookFormat> = {
   ".txt": "txt",
 };
 
+export function isBookFileName(fileName: string): boolean {
+  return Boolean(FORMAT_EXTENSIONS[path.extname(fileName).toLowerCase()]);
+}
+
 export interface DetectedBook {
   format: BookFormat;
   /** Human readable evidence used in diagnostics. */
