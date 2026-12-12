@@ -161,7 +161,7 @@ export async function registerRoutes(app: FastifyInstance, deps: AppDeps): Promi
       formatLabels: FORMAT_LABELS,
       defaults: {
         imageFormat: "jpeg",
-        width: 1240,
+        width: 0,
         quality: 90,
         grayscale: false,
         pageRange: "",

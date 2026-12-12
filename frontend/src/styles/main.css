@@ -815,7 +815,6 @@ img {
 }
 
 .batch-count {
-  margin-right: auto;
   font-size: 11.5px;
   color: var(--muted);
 }
@@ -2593,14 +2592,6 @@ img {
 
   .batch-foot {
     align-items: stretch;
-  }
-
-  .batch-foot .btn {
-    width: 100%;
-  }
-
-  .batch-count {
-    margin-right: 0;
   }
 
   .output-tabs-three button {

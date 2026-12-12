@@ -92,6 +92,7 @@ const canStart = computed(() => {
 const allBatchSelected = computed(
   () => batchBooks.value.length > 0 && batchSelected.value.length === batchBooks.value.length,
 );
+const batchMode = computed(() => batchBooks.value.length > 0);
 const canBatch = computed(
   () =>
     batchSelected.value.length > 0 &&
@@ -99,6 +100,7 @@ const canBatch = computed(
     !batchBusy.value &&
     (options.output !== "custom" || Boolean(outputInfo.value)),
 );
+const canStartPrimary = computed(() => (batchMode.value ? canBatch.value : canStart.value));
 
 const maxUploadLabel = computed(() => formatBytes(props.config.limits.maxUploadBytes));
 
@@ -174,6 +176,7 @@ async function handleFile(file: File | undefined | null): Promise<void> {
       size: record.size,
       format: record.format,
     };
+    closeBatch();
     toast.success("文件已上传");
   } catch (err) {
     const message = err instanceof Error ? err.message : "上传失败";
@@ -234,6 +237,7 @@ async function applyFnosPath(path: string): Promise<void> {
       format: info.format as BookFormat,
       semanticPath: info.semanticPath,
     };
+    closeBatch();
     toast.success("已选择飞牛文件");
   } catch (err) {
     error.value = err instanceof Error ? err.message : "无法读取这个文件";
@@ -313,6 +317,10 @@ async function applyScanPath(path: string): Promise<void> {
     batchBooks.value = result.books;
     batchTruncated.value = result.truncated;
     batchSelected.value = result.books.map((book) => book.path);
+    if (result.books.length) {
+      selected.value = null;
+      password.value = "";
+    }
     if (!result.books.length) error.value = "这个文件夹的第一层没有找到可识别的书籍文件。";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "扫描文件夹失败";
@@ -421,6 +429,14 @@ async function start(): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+async function startPrimary(): Promise<void> {
+  if (batchMode.value) {
+    await startBatch();
+    return;
+  }
+  await start();
 }
 
 function formatLabel(format: BookFormat): string {
@@ -544,11 +560,6 @@ function formatLabel(format: BookFormat): string {
             全选
           </label>
           <span class="batch-count">已选 {{ batchSelected.length }} / {{ batchBooks.length }} 本</span>
-          <button class="btn btn-primary small-btn" type="button" :disabled="!canBatch" @click="startBatch">
-            <LoaderCircle v-if="batchBusy" :size="15" class="spinning" />
-            <Files v-else :size="15" />
-            {{ batchBusy ? "正在创建…" : `批量转换 ${batchSelected.length} 本` }}
-          </button>
         </footer>
       </section>
 
@@ -737,14 +748,28 @@ function formatLabel(format: BookFormat): string {
       </details>
 
       <div class="start-dock">
-        <button class="btn btn-primary btn-start" type="button" :disabled="!canStart" @click="start">
-          <LoaderCircle v-if="busy" :size="18" class="spinning" />
+        <button class="btn btn-primary btn-start" type="button" :disabled="!canStartPrimary" @click="startPrimary">
+          <LoaderCircle v-if="busy || batchBusy" :size="18" class="spinning" />
+          <Files v-else-if="batchMode" :size="18" />
           <Sparkles v-else :size="18" />
-          {{ busy ? "正在创建任务…" : "开始转换" }}
+          {{
+            batchBusy
+              ? "正在创建…"
+              : busy
+                ? "正在创建任务…"
+                : batchMode
+                  ? batchSelected.length
+                    ? `批量转换 ${batchSelected.length} 本`
+                    : "批量转换"
+                  : "开始转换"
+          }}
         </button>
         <div class="start-hint">
           <Smartphone :size="15" />
-          <span v-if="!selected">先选择一本书</span>
+          <span v-if="scanning">正在扫描文件夹</span>
+          <span v-else-if="batchMode && !batchSelected.length">请选择要转换的书籍</span>
+          <span v-else-if="batchMode">已选 {{ batchSelected.length }} 本，将批量转换</span>
+          <span v-else-if="!selected">先选择一本书</span>
           <span v-else-if="options.output === 'custom' && !outputInfo">再选择一个输出目录</span>
           <span v-else>转换在本机完成，可随时离开页面</span>
         </div>

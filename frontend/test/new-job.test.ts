@@ -58,7 +58,7 @@ import NewJobPanel from "../src/components/NewJobPanel.vue";
 
 const config: PublicConfig = {
   appName: "book2view",
-  version: "1.1.0",
+  version: "1.1.1",
   basePath: "/app/book2view",
   user: { uid: 1, username: "tester", isAdmin: true },
   fnos: { gateway: false, apiAvailable: false },
@@ -76,7 +76,7 @@ const config: PublicConfig = {
   },
   defaults: {
     imageFormat: "jpeg",
-    width: 1240,
+    width: 0,
     quality: 90,
     grayscale: false,
     pageRange: "",
@@ -120,7 +120,7 @@ describe("NewJobPanel", () => {
     expect(mocks.createJob).toHaveBeenCalledTimes(1);
     expect(mocks.createJob.mock.calls[0]![0]).toMatchObject({
       input: { path: "/vol1/books/demo.pdf" },
-      options: { output: "source", width: 1240 },
+      options: { output: "source", width: 0 },
     });
     expect(wrapper.emitted("created")).toHaveLength(1);
     wrapper.unmount();

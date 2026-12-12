@@ -1,6 +1,6 @@
 {
   "name": "fnos-book2view",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "飞牛 fnOS 书籍转图片应用（PDF / EPUB / MOBI / AZW3 / FB2 / CBZ / CBR / TXT）",
   "license": "AGPL-3.0-only",

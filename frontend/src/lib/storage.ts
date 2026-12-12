@@ -1,12 +1,14 @@
 import type { JobOptions } from "@shared/types";
 
-const OPTIONS_KEY = "b2v_options_v1";
+const OPTIONS_KEY = "b2v_options_v2";
+const LEGACY_OPTIONS_KEY = "b2v_options_v1";
+const LEGACY_DEFAULT_WIDTH = 1240;
 const THEME_KEY = "b2v_theme";
 const TAB_KEY = "b2v_tab";
 
 export const DEFAULT_OPTIONS: JobOptions = {
   imageFormat: "jpeg",
-  width: 1240,
+  width: 0,
   quality: 90,
   grayscale: false,
   pageRange: "",
@@ -33,8 +35,25 @@ function write(key: string, value: unknown): void {
   }
 }
 
+function migrateLegacy(saved: Partial<JobOptions> | null): Partial<JobOptions> {
+  if (!saved) return {};
+  const migrated = { ...saved };
+  // Only replace the old defaults; explicit non-default choices survive.
+  if (migrated.width === LEGACY_DEFAULT_WIDTH) migrated.width = DEFAULT_OPTIONS.width;
+  if (migrated.output === "library") migrated.output = "source";
+  return migrated;
+}
+
 export function loadOptions(): JobOptions {
-  const saved = read<Partial<JobOptions>>(OPTIONS_KEY, {});
+  const saved =
+    read<Partial<JobOptions> | null>(OPTIONS_KEY, null) ??
+    migrateLegacy(read<Partial<JobOptions> | null>(LEGACY_OPTIONS_KEY, null));
+  const imageFormat =
+    saved.imageFormat === "png" || saved.imageFormat === "webp" ? saved.imageFormat : "jpeg";
+  const width =
+    typeof saved.width === "number" && Number.isFinite(saved.width) && saved.width >= 0
+      ? Math.round(saved.width)
+      : DEFAULT_OPTIONS.width;
   let keepPages = saved.keepPages !== false;
   let zip = saved.zip === true;
   if (keepPages === zip) {
@@ -48,6 +67,8 @@ export function loadOptions(): JobOptions {
   return {
     ...DEFAULT_OPTIONS,
     ...saved,
+    imageFormat,
+    width,
     output,
     outputPath: undefined,
     keepPages,

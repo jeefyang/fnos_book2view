@@ -345,7 +345,7 @@ export async function convertBook(
 
     const meta = {
       app: "book2view",
-      version: "1.1.0",
+      version: "1.1.1",
       sourceName: req.sourceName,
       format: req.format,
       createdAt: new Date().toISOString(),

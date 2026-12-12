@@ -1,7 +1,7 @@
 appname               = book2view
-version               = 1.1.0
+version               = 1.1.1
 display_name          = 书页工坊
-desc                  = <strong>v1.1.0</strong>：新增 WebP 输出、原始分辨率、文件夹一层扫描批量转换、原书目录导出；图片文件夹与 ZIP 二选一，页码改为 8 位，重名自动加序号。<br /><strong>v1.0.0</strong>：首个版本，支持 PDF/EPUB/MOBI/AZW3/FB2/CBZ/CBR/TXT 转图片，输出图片文件夹与 ZIP。
+desc                  = <strong>v1.1.1</strong>：默认按原始分辨率导出，默认输出到原书所在目录；批量转换合并到底部按钮。<br /><strong>v1.1.0</strong>：新增 WebP 输出、原始分辨率、文件夹一层扫描批量转换、原书目录导出；图片文件夹与 ZIP 二选一，页码改为 8 位，重名自动加序号。<br /><strong>v1.0.0</strong>：首个版本，支持 PDF/EPUB/MOBI/AZW3/FB2/CBZ/CBR/TXT 转图片，输出图片文件夹与 ZIP。
 platform              = all
 source                = thirdparty
 maintainer            = book2view
@@ -14,4 +14,4 @@ checkport             = false
 ctl_stop              = true
 disable_authorization_path = false
 micro_app             = true
-changelog             = 1.1.0：新增 WebP、原始分辨率、文件夹批量扫描与原书目录导出；导出文件夹或 ZIP 二选一，页码 8 位，重名自动加序号。
+changelog             = 1.1.1：默认按原始分辨率导出，默认输出到原书所在目录；批量转换合并到底部按钮。

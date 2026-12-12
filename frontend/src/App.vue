@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
     </main>
 
     <footer class="footer">
-      <span>书页工坊 v{{ config?.version || "1.1.0" }}</span>
+      <span>书页工坊 v{{ config?.version || "1.1.1" }}</span>
       <span class="dot">·</span>
       <span>转换在本机完成，文件不会离开你的飞牛</span>
       <span class="dot">·</span>

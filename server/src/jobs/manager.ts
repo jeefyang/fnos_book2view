@@ -36,7 +36,7 @@ export interface NormalizedOptions extends JobOptions {
 
 const DEFAULTS: JobOptions = {
   imageFormat: "jpeg",
-  width: 1240,
+  width: 0,
   quality: 90,
   grayscale: false,
   pageRange: "",
